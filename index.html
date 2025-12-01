@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>澳洲聖誕旅行 2024</title>
+    
+    <!-- 1. 樣式庫與編譯器 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- 2. 網站圖示 (袋鼠 SVG) -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🦘</text></svg>">
+
+    <!-- 3. CSS 樣式 -->
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background-color: #f1f5f9; }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .animate-fade-in { animation: fadeIn 0.3s ease-out; }
+        .animate-slide-up { animation: slideUp 0.3s ease-out; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <!-- 4. React 程式邏輯 -->
+    <script type="text/babel" data-type="module">
+        import React, { useState, useRef, useEffect } from 'https://esm.sh/react@18.2.0';
+        import { createRoot } from 'https://esm.sh/react-dom@18.2.0/client';
+        import { 
+            MapPin, Calendar, CreditCard, DollarSign, Plus, Trash2, Edit2, Info, CheckSquare, 
+            Sun, Cloud, CloudRain, Wind, Car, Plane, Save, AlertTriangle, Star, Check, ExternalLink,
+            Shield, AlertCircle, Navigation, X, Train, Bus, Ship, Footprints, RefreshCw, Wifi, WifiOff
+        } from 'https://esm.sh/lucide-react@0.263.1';
+
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, doc, onSnapshot, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+        // 🔥 Firebase Config
+        const firebaseConfig = {
+            apiKey: "AIzaSyCZSmjt8ftgbsBafR5jI3kYvVxk7YWC8Tk",
+            authDomain: "aus-trip-be9a2.firebaseapp.com",
+            projectId: "aus-trip-be9a2",
+            storageBucket: "aus-trip-be9a2.firebasestorage.app",
+            messagingSenderId: "540759416398",
+            appId: "1:540759416398:web:c11958313dcc85990ead1f",
+            measurementId: "G-RVWLW9Y8MM"
+        };
+
+        let db;
+        let auth;
+
+        try {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            signInAnonymously(auth).catch((error) => console.error("Auth Error:", error));
+        } catch (e) {
+            console.warn("Firebase Init Error:", e);
+        }
+
+        const App = () => {
+            const [activeTab, setActiveTab] = useState('itinerary'); 
+            const [activeDay, setActiveDay] = useState(1);
+            const scrollRef = useRef(null);
+
+            // Sync & Data State
+            const [syncStatus, setSyncStatus] = useState('connecting');
+            const [errorMessage, setErrorMessage] = useState(null);
+            
+            // Modal State
+            const [selectedItem, setSelectedItem] = useState(null);
+            const [isEditingItem, setIsEditingItem] = useState(false);
+            const [editForm, setEditForm] = useState({});
+
+            const [realtimeRate, setRealtimeRate] = useState(21.5); 
+
+            // --- Default Data ---
+            const defaultData = {
+                todos: [
+                    { id: 1, title: '搶訂 12/25 菲利普島企鵝歸巢', urgency: 5, desc: '聖誕節當天票極搶手！若官網全滿，試試 "Penguin Plus" 或找 KKday/Klook 保留票。', completed: false, link: 'https://www.penguins.org.au/' },
+                    { id: 2, title: '預約 12/25 半島溫泉', urgency: 5, desc: '聖誕節少數有營業且熱門的景點。務必預約下午時段 (Bath House Bathing)。', completed: false, link: 'https://www.peninsulahotsprings.com/' },
+                    { id: 3, title: '辦理澳洲簽證 (ETA)', urgency: 5, desc: '下載 "AustralianETA" App 申請。通常 24 小時核准，還沒辦的話請「現在」立刻處理！', completed: false },
+                    { id: 4, title: '預訂租車 (SYD -> MEL)', urgency: 4, desc: '12/22 取車 - 12/26 還車。建議 SUV (RAV4/X-Trail) 放戰利品。強烈建議保「全險 (Zero Excess)」。', completed: false },
+                    { id: 5, title: '訂房確認 (冷氣 & 停車)', urgency: 4, desc: '雪梨(Central)需確認有冷氣；墨爾本(Southbank)需勾選 "附停車場" 並確認停車費費率。', completed: false }
+                ],
+                expenses: [
+                    { id: 1, title: '雪梨租車訂金', payer: 'Vanessa', amount: 200, currency: 'AUD', date: '2024-11-01' },
+                    { id: 2, title: '藍山火車票', payer: 'Stuart', amount: 60, currency: 'AUD', date: '2024-12-19' },
+                ],
+                itinerary: [
+                    { id: 101, day: 1, time: '12:15', title: '抵達雪梨機場 (CI051)', location: 'Sydney International Airport', transport: 'train', transportDesc: 'T8 機場快線', desc: '下飛機後辦理入境，搭乘 T8 Airport Line 火車直達 Central Station (或 Town Hall) 飯店放行李。' },
+                    { id: 102, day: 1, time: '15:00', title: '聖母主教座堂 & 海德公園', location: 'St Mary\'s Cathedral', transport: 'walk', transportDesc: '步行', desc: '【特色】澳洲最古老、最大的天主教堂，哥德式建築非常壯觀。接著穿越海德公園 (Hyde Park) 享受綠意。' },
+                    { id: 103, day: 1, time: '17:30', title: '維多利亞女王大廈 (QVB)', location: 'Queen Victoria Building', transport: 'walk', transportDesc: '步行', desc: '【特色】欣賞羅馬式建築風格、彩繪玻璃與巨大的百年吊鐘。適合拍照與簡單逛街。' },
+                    { id: 104, day: 1, time: '19:00', title: '晚餐：達令港夜景', location: 'Darling Harbour', transport: 'walk', transportDesc: '步行或輕軌', desc: '【活動】週邊餐廳選擇多，適合一邊享用晚餐一邊欣賞港灣夜景。' },
+                    { id: 201, day: 2, time: '09:00', title: '皇家植物園', location: 'Royal Botanic Garden Sydney', transport: 'walk', transportDesc: '散步', desc: '【必拍】沿著海岸線散步至「麥覺理夫人石椅 (Mrs Macquarie\'s Chair)」，這裡是同時拍到歌劇院與港灣大橋的最佳角度。' },
+                    { id: 202, day: 2, time: '12:00', title: '午餐：Botanic House', location: 'Botanic House', transport: 'walk', transportDesc: '園內步行', desc: '【餐飲】在植物園內用餐，享受自然氛圍（建議事先訂位）。' },
+                    { id: 203, day: 2, time: '14:00', title: '雪梨歌劇院 & 港灣大橋', location: 'Sydney Opera House', transport: 'walk', transportDesc: '步行', desc: '【活動】近距離參觀歌劇院。隨後徒步走上雪梨港灣大橋 (Harbour Bridge) 人行步道，俯瞰港灣美景。' },
+                    { id: 204, day: 2, time: '18:00', title: '岩石區 (The Rocks)', location: 'The Rocks', transport: 'walk', transportDesc: '步行', desc: '【特色】雪梨最古老的街區，充滿英式殖民風格建築。晚上巷弄間的酒吧非常有氣氛。' },
+                    { id: 301, day: 3, time: '08:00', title: '前往藍山：Katoomba 站', location: 'Katoomba Station', transport: 'train', transportDesc: '藍山線火車', desc: '【交通】從 Central Station 搭乘 Blue Mountains Line 火車直達，單程約 2 小時。' },
+                    { id: 302, day: 3, time: '10:30', title: '回聲角 & 三姊妹岩', location: 'Echo Point Lookout', transport: 'bus', transportDesc: '公車 686 路', desc: '【景點】藍山最著名的地標三姊妹岩 (Three Sisters)，在此眺望傑米遜山谷。' },
+                    { id: 303, day: 3, time: '13:00', title: '景觀世界 (Scenic World)', location: 'Scenic World', transport: 'bus', transportDesc: '步行/公車', desc: '【體驗】搭乘全世界最陡的客運火車 (Railway)、空中纜車 (Skyway) 與索道 (Cableway)。' },
+                    { id: 304, day: 3, time: '18:00', title: '返回雪梨市區', location: 'Central Station', transport: 'train', transportDesc: '火車', desc: '晚餐在市區解決。' },
+                    { id: 401, day: 4, time: '10:00', title: '雪梨魚市場 (早午餐)', location: 'Sydney Fish Market', transport: 'tram', transportDesc: '輕軌 L1', desc: '【美食】南半球最大的魚市場。必吃：新鮮生蠔、生魚片、焗烤龍蝦。注意海鷗搶食！' },
+                    { id: 402, day: 4, time: '13:00', title: '邦代海灘 (Bondi Beach)', location: 'Bondi Beach', transport: 'bus', transportDesc: '公車 333 路', desc: '【體驗】澳洲最具代表性的海灘。可以走一段 Bondi to Coogee Coastal Walk，感受澳式生活。' },
+                    { id: 403, day: 4, time: '19:00', title: '整理行李', location: 'Hotel', transport: 'none', transportDesc: '準備', desc: '明天就要開始公路旅行，今晚請務必整理好行李，確認租車憑證與駕照。' },
+                    { id: 501, day: 5, time: '09:30', title: '曼利海灘渡輪遊', location: 'Circular Quay Wharf 3', transport: 'ship', transportDesc: 'F1 渡輪', desc: '【體驗】從環形碼頭搭乘渡輪前往 Manly，這段航程可以看到歌劇院與大橋的絕美海景。' },
+                    { id: 502, day: 5, time: '14:00', title: '岩石區週末市集', location: 'The Rocks Markets', transport: 'ship', transportDesc: '渡輪返回', desc: '【購物】週末限定市集，有許多手工藝品、原創設計和街頭美食。' },
+                    { id: 503, day: 5, time: '17:00', title: '公路旅行補給', location: 'Woolworths Town Hall', transport: 'walk', transportDesc: '步行', desc: '【準備】去超市購買明天長途車程需要的飲用水、零食、水果。' },
+                    { id: 601, day: 6, time: '08:00', title: '取車出發：雪梨 -> Albury', location: 'Sydney CBD Car Rental', transport: 'car', transportDesc: '自駕 (560km)', desc: '【移動日】避開上班車潮提早出發。沿 M31 Hume Highway 一路向南。單程約 6 小時。' },
+                    { id: 602, day: 6, time: '12:00', title: '中途休息：Goulburn', location: 'The Big Merino', transport: 'car', transportDesc: '自駕', desc: '【景點】Goulburn 大綿羊雕像 (The Big Merino)，可以在此上廁所、吃午餐。' },
+                    { id: 603, day: 6, time: '17:00', title: '抵達 Albury (過夜)', location: 'Albury', transport: 'car', transportDesc: '自駕', desc: '【住宿】新州與維州交界的大城。晚上可去 Murray River 河畔散步。避免疲勞駕駛，今晚在此休息。' },
+                    { id: 701, day: 7, time: '08:30', title: '前往疏芬山', location: 'Albury -> Ballarat', transport: 'car', transportDesc: '自駕 3.5hr', desc: '從 Albury 開往 Ballarat。' },
+                    { id: 702, day: 7, time: '12:00', title: '疏芬山淘金鎮', location: 'Sovereign Hill', transport: 'car', transportDesc: '自駕', desc: '【景點】活生生的 1850 年代淘金小鎮博物館。推薦參加地下礦坑導覽 (Mine Tour)。' },
+                    { id: 703, day: 7, time: '16:30', title: '前往墨爾本市區', location: 'Melbourne Southbank', transport: 'car', transportDesc: '自駕 1.5hr', desc: '【住宿】開往墨爾本，建議住宿訂在 Southbank 區。務必確認飯店有停車位。辦理入住。' },
+                    { id: 801, day: 8, time: '10:00', title: '南墨爾本市場 (早午餐)', location: 'South Melbourne Market', transport: 'tram', transportDesc: '電車', desc: '【美食】體驗在地生活，必吃點心 (Dim Sims)、生蠔、可頌。今天是週三有營業。' },
+                    { id: 802, day: 8, time: '13:00', title: '市區地標巡禮', location: 'Flinders Street Railway Station', transport: 'tram', transportDesc: '免費電車區', desc: '【景點】弗林德斯街車站、對面的聖保羅座堂、還有著名的塗鴉巷 (Hosier Lane)。' },
+                    { id: 803, day: 8, time: '15:30', title: '維多利亞國家美術館 (NGV)', location: 'National Gallery of Victoria', transport: 'walk', transportDesc: '步行', desc: '【文化】澳洲最古老的美術館，參觀免費 (特展除外)。門口的水幕牆是打卡點。' },
+                    { id: 804, day: 8, time: '19:00', title: '聖誕大餐', location: 'Melbourne CBD', transport: 'walk', transportDesc: '步行', desc: '【提醒】今天是平安夜，許多餐廳會提早打烊，請務必提早用餐或預訂。' },
+                    { id: 901, day: 9, time: '09:00', title: '彩虹小屋 (Brighton)', location: 'Brighton Bathing Boxes', transport: 'car', transportDesc: '自駕', desc: '【景點】聖誕節市區商店全關，開車出遊。早上去 Brighton Beach 拍色彩繽紛的小屋。' },
+                    { id: 902, day: 9, time: '13:00', title: '半島溫泉 (泡湯)', location: 'Peninsula Hot Springs', transport: 'car', transportDesc: '自駕 1hr', desc: '【放鬆】🔥 務必提前預約下午時段 (Bath House)。在山頂池眺望風景非常享受。' },
+                    { id: 903, day: 9, time: '19:00', title: '菲利普島企鵝歸巢', location: 'Phillip Island Nature Parks', transport: 'car', transportDesc: '自駕 1.5hr', desc: '【必看】🔥 票非常難搶。晚上在此看小企鵝上岸回家。結束後開車回墨爾本，注意夜間駕駛。' },
+                    { id: 1001, day: 10, time: '09:00', title: '普芬比利蒸汽火車', location: 'Puffing Billy Railway', transport: 'car', transportDesc: '自駕 1hr', desc: '【體驗】搭乘古老的蒸汽火車穿梭在丹頓農山脈中。建議搭乘 Belgrave 到 Lakeside 路段。' },
+                    { id: 1002, day: 10, time: '14:00', title: 'Chadstone 購物中心', location: 'Chadstone Shopping Centre', transport: 'car', transportDesc: '自駕', desc: '【購物】Boxing Day 折扣季！這裡是南半球最大的購物中心，停車場很大。準備好搶購戰利品。' },
+                    { id: 1003, day: 10, time: '19:00', title: '返回市區 & 還車準備', location: 'Melbourne CBD', transport: 'car', transportDesc: '自駕', desc: '將戰利品卸貨。若租車公司已關門，可安排明早還車，或利用自助還車箱 (Key Drop)。' },
+                    { id: 1101, day: 11, time: '09:00', title: '維多利亞市場 (QVM)', location: 'Queen Victoria Market', transport: 'tram', transportDesc: '電車', desc: '【景點】南半球最大的露天市場。最後機會買紀念品、手工藝品，感受墨爾本的喧鬧活力。' },
+                    { id: 1102, day: 11, time: '14:00', title: 'Fitzroy 文青街區', location: 'Fitzroy', transport: 'tram', transportDesc: '電車', desc: '【漫步】墨爾本最文青的區域。有許多古著店、特色咖啡廳和精美的街頭塗鴉。' },
+                    { id: 1103, day: 11, time: '17:00', title: '尤利卡塔 (觀景台)', location: 'Melbourne Skydeck', transport: 'walk', transportDesc: '步行', desc: '【風景】登上南半球最高的住宅大樓觀景台，俯瞰整個墨爾本市區與亞拉河美景。' },
+                    { id: 1201, day: 12, time: '10:00', title: '最後補貨 & Check-out', location: 'Melbourne CBD', transport: 'walk', transportDesc: '步行', desc: '去超市 (Woolworths/Coles) 或藥妝店 (Chemist Warehouse) 買最後的伴手禮。辦理退房。' },
+                    { id: 1202, day: 12, time: '19:00', title: '前往機場 (SkyBus)', location: 'Southern Cross Station', transport: 'bus', transportDesc: 'SkyBus', desc: '【交通】前往 Southern Cross Station 搭乘 SkyBus 機場快線直達 Tullamarine Airport (MEL)。' },
+                    { id: 1203, day: 12, time: '23:20', title: '搭機返台 (CI058)', location: 'Melbourne Airport', transport: 'plane', transportDesc: '飛機', desc: '辦理登機與退稅 (TRS)。班機 CI058 預計 23:20 起飛。' },
+                ],
+                flights: {
+                    outbound: { code: 'CI051', date: '12/16 (Tue)', depTime: '23:50', arrTime: '12:15 (+1)', origin: 'TPE 台北桃園', dest: 'SYD 雪梨', terminalDep: 'T2', terminalArr: 'T1', checkIn: '櫃檯 7 (T2)', duration: '9h 25m' },
+                    inbound: { code: 'CI058', date: '12/28 (Sun)', depTime: '23:20', arrTime: '05:40 (+1)', origin: 'MEL 墨爾本', dest: 'TPE 台北桃園', terminalDep: 'T2', terminalArr: 'T2', checkIn: '櫃檯 O (T2)', duration: '9h 20m' }
+                }
+            };
+
+            const [todos, setTodosState] = useState(defaultData.todos);
+            const [expenses, setExpensesState] = useState(defaultData.expenses);
+            const [itinerary, setItineraryState] = useState(defaultData.itinerary);
+            const [flights, setFlightsState] = useState(defaultData.flights);
+            
+            const participants = ['Vanessa', 'Stuart', 'Nadia', 'JChang', 'Jennifer', 'Jchen'];
+            const [showAddExpense, setShowAddExpense] = useState(false);
+            const [newExpense, setNewExpense] = useState({ title: '', payer: 'Vanessa', amount: '', currency: 'AUD' });
+            const [amountAUD, setAmountAUD] = useState('');
+            const [amountTWD, setAmountTWD] = useState('');
+
+            // --- Firebase Sync ---
+            useEffect(() => {
+                signInAnonymously(auth).catch(() => {});
+                const tripDocRef = doc(db, 'trips', 'aus-xmas-2024');
+                const unsubscribe = onSnapshot(tripDocRef, (docSnap) => {
+                    setSyncStatus('synced');
+                    setErrorMessage(null); 
+                    if (docSnap.exists()) {
+                        const data = docSnap.data();
+                        if (data.todos) setTodosState(data.todos);
+                        if (data.expenses) setExpensesState(data.expenses);
+                        if (data.itinerary) setItineraryState(data.itinerary);
+                        if (data.flights) setFlightsState(data.flights);
+                    } else {
+                        setDoc(tripDocRef, defaultData).catch(e => { console.error("Init failed:", e); setErrorMessage("無法寫入資料"); });
+                    }
+                }, (error) => {
+                    console.error("Sync Error:", error);
+                    setSyncStatus('error');
+                    if (error.code === 'permission-denied') setErrorMessage("權限不足 (請到 Firebase Console 開啟 Anonymous Auth)");
+                    else setErrorMessage(`連線錯誤: ${error.message}`);
+                });
+                return () => unsubscribe();
+            }, []);
+
+            const updateRemoteData = async (key, newData) => {
+                setSyncStatus('updating');
+                const tripDocRef = doc(db, 'trips', 'aus-xmas-2024');
+                try { await updateDoc(tripDocRef, { [key]: newData }); setSyncStatus('synced'); } 
+                catch (e) { console.error("Update failed", e); setSyncStatus('error'); setErrorMessage("更新失敗: " + e.message); }
+            };
+
+            // --- Actions ---
+            const handleToggleTodo = (id) => { const newTodos = todos.map(t => t.id === id ? { ...t, completed: !t.completed } : t); setTodosState(newTodos); updateRemoteData('todos', newTodos); };
+            const handleAddExpense = () => { if (!newExpense.title || !newExpense.amount) return; const expense = { ...newExpense, id: Date.now(), amount: parseFloat(newExpense.amount), date: new Date().toLocaleDateString() }; const newExpenses = [...expenses, expense]; setExpensesState(newExpenses); updateRemoteData('expenses', newExpenses); setShowAddExpense(false); setNewExpense({ title: '', payer: 'Vanessa', amount: '', currency: 'AUD' }); };
+            const handleDeleteExpense = (id) => { if(confirm("確定要刪除這筆支出嗎？")) { const newExpenses = expenses.filter(ex => ex.id !== id); setExpensesState(newExpenses); updateRemoteData('expenses', newExpenses); }};
+            const handleOpenModal = (item) => { setSelectedItem(item); setIsEditingItem(false); };
+            const handleStartEditItem = () => { setEditForm({ ...selectedItem }); setIsEditingItem(true); };
+            const handleSaveItem = () => { const newItinerary = itinerary.map(item => item.id === editForm.id ? editForm : item); setItineraryState(newItinerary); updateRemoteData('itinerary', newItinerary); setSelectedItem(editForm); setIsEditingItem(false); };
+            const handleDeleteItem = () => { if(confirm("確定要刪除這個行程嗎？")) { const newItinerary = itinerary.filter(item => item.id !== selectedItem.id); setItineraryState(newItinerary); updateRemoteData('itinerary', newItinerary); setSelectedItem(null); setIsEditingItem(false); }};
+            const handleAddItem = () => { const newItem = { id: Date.now(), day: activeDay, time: '12:00', title: '新行程', location: '', transport: 'walk', transportDesc: '步行', desc: '請編輯詳細內容...' }; const newItinerary = [...itinerary, newItem]; setItineraryState(newItinerary); updateRemoteData('itinerary', newItinerary); setSelectedItem(newItem); setEditForm(newItem); setIsEditingItem(true); };
+
+            const weatherData = { 1: { temp: '24°C', condition: 'Sunny', icon: <Sun className="text-orange-500 w-6 h-6"/>, loc: '雪梨' }, 2: { temp: '26°C', condition: 'Cloudy', icon: <Cloud className="text-slate-400 w-6 h-6"/>, loc: '雪梨' }, 3: { temp: '20°C', condition: 'Cool', icon: <Wind className="text-blue-400 w-6 h-6"/>, loc: '藍山' }, 4: { temp: '28°C', condition: 'Sunny', icon: <Sun className="text-orange-500 w-6 h-6"/>, loc: '邦代' }, 5: { temp: '27°C', condition: 'Sunny', icon: <Sun className="text-orange-500 w-6 h-6"/>, loc: '曼利' }, 6: { temp: '25°C', condition: 'Drive', icon: <Car className="text-blue-500 w-6 h-6"/>, loc: 'Albury' }, 7: { temp: '22°C', condition: 'Cloudy', icon: <Cloud className="text-slate-400 w-6 h-6"/>, loc: 'Ballarat' }, 8: { temp: '19°C', condition: 'Rain', icon: <CloudRain className="text-blue-600 w-6 h-6"/>, loc: '墨爾本' }, 9: { temp: '23°C', condition: 'Sunny', icon: <Sun className="text-orange-500 w-6 h-6"/>, loc: '摩寧頓' }, 10: { temp: '21°C', condition: 'Cloudy', icon: <Cloud className="text-slate-400 w-6 h-6"/>, loc: '丹德農' }, 11: { temp: '24°C', condition: 'Sunny', icon: <Sun className="text-orange-500 w-6 h-6"/>, loc: '墨爾本' }, 12: { temp: '24°C', condition: 'Sunny', icon: <Sun className="text-orange-500 w-6 h-6"/>, loc: '墨爾本' }, };
+            const getDateString = (dayOffset) => { const date = new Date(new Date('2024-12-17')); date.setDate(date.getDate() + (dayOffset - 1)); return `${date.getMonth() + 1}/${date.getDate()} (${date.toLocaleDateString('en-US', { weekday: 'short' })})`; };
+            const getTransportIcon = (type) => { switch (type) { case 'car': return <Car className="w-4 h-4 text-blue-600" />; case 'train': return <Train className="w-4 h-4 text-orange-600" />; case 'bus': return <Bus className="w-4 h-4 text-green-600" />; case 'ship': return <Ship className="w-4 h-4 text-indigo-600" />; case 'plane': return <Plane className="w-4 h-4 text-sky-600" />; case 'tram': return <Train className="w-4 h-4 text-emerald-600" />; default: return <Footprints className="w-4 h-4 text-slate-500" />; } };
+            const currentItems = itinerary.filter(item => item.day === activeDay).sort((a, b) => a.time.localeCompare(b.time));
+
+            useEffect(() => { fetch('https://api.exchangerate-api.com/v4/latest/AUD').then(res => res.json()).then(data => { if (data?.rates?.TWD) setRealtimeRate(data.rates.TWD); }).catch(err => console.log("Currency fetch failed", err)); }, []);
+
+            const FlightCard = ({ data, title }) => (<div className="bg-white rounded-xl shadow-md border-l-4 border-red-500 p-4 mb-6 relative overflow-hidden"><div className="absolute right-0 top-0 p-4 opacity-5"><Plane className="w-32 h-32" /></div><div className="relative z-10"><div className="flex justify-between items-center mb-3"><span className="bg-red-500 text-white text-xs font-bold px-2 py-1 rounded uppercase">{title}</span><div className="flex items-center gap-2"><span className="text-red-600 font-bold font-mono">{data.code}</span><span className="text-[10px] bg-green-100 text-green-700 px-1 rounded border border-green-200">準時</span></div></div><div className="flex justify-between items-center text-slate-800 mb-2"><div className="text-center"><div className="text-2xl font-bold">{data.depTime}</div><div className="text-sm text-slate-500 font-bold">{data.origin.split(' ')[0]}</div></div><div className="flex-1 px-4 flex flex-col items-center"><div className="text-xs text-slate-400">{data.duration}</div><div className="w-full h-0.5 bg-slate-200 relative my-1"><div className="absolute right-0 -top-1 w-2 h-2 bg-slate-300 rounded-full"></div><div className="absolute left-0 -top-1 w-2 h-2 bg-slate-300 rounded-full"></div><Plane className="w-4 h-4 text-slate-400 absolute left-1/2 -top-2 -ml-2 transform rotate-90" /></div></div><div className="text-center"><div className="text-2xl font-bold">{data.arrTime}</div><div className="text-sm text-slate-500 font-bold">{data.dest.split(' ')[0]}</div></div></div><div className="flex gap-4 text-xs bg-slate-50 p-2 rounded mt-2 text-slate-600"><div><span className="font-bold text-slate-400 block">航廈</span>{data.terminalDep} → {data.terminalArr}</div><div><span className="font-bold text-slate-400 block">報到</span>{data.checkIn}</div></div></div></div>);
+
+            return (
+                <div className="min-h-screen bg-slate-100 text-slate-800 font-sans pb-20 md:pb-0 max-w-md mx-auto md:max-w-4xl shadow-2xl">
+                    {errorMessage && (<div className="bg-red-600 text-white p-4 text-sm font-bold flex flex-col items-start gap-2"><div className="flex items-center gap-2"><AlertTriangle className="w-5 h-5" /> <span>連線錯誤：</span></div><div className="pl-7 opacity-90">{errorMessage}</div></div>)}
+                    <header className="bg-gradient-to-br from-red-700 to-red-900 text-white pt-8 pb-4 px-6 relative">
+                        <div className="flex justify-between items-end mb-4"><div><h1 className="text-2xl font-bold flex items-center gap-2"><span className="text-3xl">🎄</span> 澳洲聖誕旅行</h1><div className="flex items-center gap-2 mt-1"><p className="text-red-200 text-xs">12/17 - 12/28 • 12 Days</p><span className={`flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full ${syncStatus === 'synced' ? 'bg-green-500/20 text-green-300' : 'bg-yellow-500/20 text-yellow-300'}`}>{syncStatus === 'synced' ? <Wifi className="w-3 h-3" /> : <RefreshCw className="w-3 h-3 animate-spin" />}{syncStatus === 'synced' ? '已同步' : '連線中...'}</span></div></div></div>
+                        <div className="flex overflow-x-auto gap-2 pb-2 scrollbar-hide -mx-4 px-4">{[{ id: 'itinerary', icon: <Calendar className="w-4 h-4" />, label: '行程' }, { id: 'expenses', icon: <CreditCard className="w-4 h-4" />, label: '分帳' }, { id: 'currency', icon: <DollarSign className="w-4 h-4" />, label: '匯率' }, { id: 'driving', icon: <Car className="w-4 h-4" />, label: '駕駛' }, { id: 'emergency', icon: <Shield className="w-4 h-4" />, label: '急救' }, { id: 'todos', icon: <CheckSquare className="w-4 h-4" />, label: '待辦' }].map(tab => (<button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`flex items-center gap-2 px-4 py-2 rounded-full whitespace-nowrap transition-all text-sm font-bold ${activeTab === tab.id ? 'bg-white text-red-700 shadow-md' : 'bg-red-900/40 text-red-100 hover:bg-red-800'}`}>{tab.icon} {tab.label}</button>))}</div>
+                        {activeTab === 'itinerary' && (<div ref={scrollRef} className="flex overflow-x-auto gap-3 pb-2 pt-4 scrollbar-hide -mx-6 px-6 snap-x">{[...Array(12)].map((_, i) => { const d = i + 1; return (<button key={d} onClick={() => setActiveDay(d)} className={`flex-shrink-0 flex flex-col items-center justify-center w-14 h-16 rounded-xl transition-all snap-center border-2 ${activeDay === d ? 'bg-white border-white text-red-700 shadow-lg scale-105' : 'bg-red-800 border-red-700 text-red-200 hover:bg-red-700'}`}><span className="text-xs font-bold uppercase">Day</span><span className="text-xl font-bold font-mono">{d}</span></button>); })}</div>)}
+                    </header>
+                    <main className="p-4 relative">
+                        {activeTab === 'itinerary' && (
+                            <div className="animate-fade-in space-y-6 pb-20">
+                                <div className="flex items-center justify-between mb-2 bg-white p-4 rounded-xl shadow-sm border border-slate-200"><div><h2 className="text-xl font-bold text-slate-800">{getDateString(activeDay)}</h2><div className="text-sm text-slate-500 flex items-center gap-1"><MapPin className="w-3 h-3" /> {weatherData[activeDay]?.loc}</div></div><div className="flex items-center gap-3 bg-slate-50 px-3 py-2 rounded-lg border border-slate-100">{weatherData[activeDay]?.icon}<div className="text-right"><div className="font-bold text-lg leading-none">{weatherData[activeDay]?.temp}</div><div className="text-[10px] text-slate-400 uppercase">{weatherData[activeDay]?.condition}</div></div></div></div>
+                                {activeDay === 1 && <FlightCard data={flights.outbound} title="去程航班" />}{activeDay === 12 && <FlightCard data={flights.inbound} title="回程航班" />}
+                                <div className="space-y-4 relative"><div className="absolute left-4 top-4 bottom-4 w-0.5 bg-slate-200 z-0"></div>{currentItems.map((item) => (<div key={item.id} className="relative z-10 bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden hover:shadow-md transition-all"><div className="flex"><div className="w-20 bg-slate-50 flex flex-col items-center justify-center p-2 border-r border-slate-100 shrink-0"><span className="font-mono font-bold text-lg text-slate-700">{item.time}</span></div><div className="flex-1 p-3"><div className="flex items-center gap-2 mb-2"><span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">{getTransportIcon(item.transport)} {item.transportDesc}</span></div><h3 className="font-bold text-lg text-slate-800 mb-2">{item.title}</h3><div className="flex items-center justify-between mt-3 gap-2"><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.location + ' Australia')}`} target="_blank" rel="noreferrer" className="flex-1 flex items-center gap-2 bg-blue-50 text-blue-700 px-3 py-2 rounded-lg text-xs font-bold hover:bg-blue-100 transition truncate"><Navigation className="w-3 h-3 shrink-0" /> <span className="truncate">{item.location}</span></a><button onClick={() => handleOpenModal(item)} className="flex items-center gap-1 bg-emerald-50 text-emerald-700 px-3 py-2 rounded-lg text-xs font-bold hover:bg-emerald-100 transition shrink-0"><Info className="w-3 h-3" /> 詳情 & 筆記</button></div></div></div></div>))}</div>
+                                <button onClick={handleAddItem} className="w-full py-4 border-2 border-dashed border-slate-300 rounded-xl text-slate-400 font-bold hover:bg-slate-50 flex items-center justify-center gap-2 mt-4 hover:border-emerald-400 hover:text-emerald-500 transition"><Plus className="w-5 h-5" /> 新增行程</button>
+                            </div>
+                        )}
+                        {selectedItem && (
+                            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in"><div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-slide-up max-h-[90vh] overflow-y-auto"><div className={`text-white p-4 flex justify-between items-center ${isEditingItem ? 'bg-amber-500' : 'bg-red-700'}`}><h3 className="font-bold text-lg">{isEditingItem ? '編輯行程' : selectedItem.title}</h3><div className="flex gap-2">{!isEditingItem && <button onClick={handleStartEditItem} className="p-1 hover:bg-white/20 rounded text-xs font-bold flex items-center gap-1 border border-white/30 px-2"><Edit2 className="w-3 h-3" /> 編輯</button>}<button onClick={() => setSelectedItem(null)} className="p-1 hover:bg-white/20 rounded-full"><X className="w-5 h-5" /></button></div></div><div className="p-6 space-y-4">{isEditingItem ? (<div className="space-y-3"><div className="grid grid-cols-3 gap-2"><div className="col-span-1"><label className="block text-xs font-bold text-slate-400 mb-1">時間</label><input type="time" value={editForm.time} onChange={e => setEditForm({...editForm, time: e.target.value})} className="w-full p-2 border rounded font-mono" /></div><div className="col-span-2"><label className="block text-xs font-bold text-slate-400 mb-1">交通方式</label><div className="flex gap-1"><select value={editForm.transport} onChange={e => setEditForm({...editForm, transport: e.target.value})} className="w-1/2 p-2 border rounded bg-white text-sm"><option value="walk">步行</option><option value="car">自駕</option><option value="train">火車</option><option value="bus">公車</option><option value="ship">渡輪</option><option value="plane">飛機</option></select><input type="text" placeholder="描述(如: T8)" value={editForm.transportDesc} onChange={e => setEditForm({...editForm, transportDesc: e.target.value})} className="w-1/2 p-2 border rounded text-sm" /></div></div></div><div><label className="block text-xs font-bold text-slate-400 mb-1">標題</label><input type="text" value={editForm.title} onChange={e => setEditForm({...editForm, title: e.target.value})} className="w-full p-2 border rounded font-bold" /></div><div><label className="block text-xs font-bold text-slate-400 mb-1">地點</label><input type="text" value={editForm.location} onChange={e => setEditForm({...editForm, location: e.target.value})} className="w-full p-2 border rounded" /></div><div><label className="block text-xs font-bold text-slate-400 mb-1">詳細筆記</label><textarea value={editForm.desc} onChange={e => setEditForm({...editForm, desc: e.target.value})} className="w-full h-32 p-2 border rounded text-sm" /></div><div className="flex justify-between pt-2"><button onClick={handleDeleteItem} className="text-red-500 text-xs flex items-center gap-1 hover:bg-red-50 px-2 py-1 rounded"><Trash2 className="w-3 h-3" /> 刪除此行程</button><div className="flex gap-2"><button onClick={() => setIsEditingItem(false)} className="px-4 py-2 text-slate-500 bg-slate-100 rounded hover:bg-slate-200">取消</button><button onClick={handleSaveItem} className="px-4 py-2 bg-amber-500 text-white font-bold rounded hover:bg-amber-600 flex items-center gap-1"><Save className="w-4 h-4" /> 儲存</button></div></div></div>) : (<><div className="flex items-center gap-2 text-slate-500 text-sm"><MapPin className="w-4 h-4 text-red-600" /> {selectedItem.location}</div><div className="flex items-center gap-2 text-slate-500 text-sm"><div className="w-4 flex justify-center">{getTransportIcon(selectedItem.transport)}</div> {selectedItem.transportDesc}</div><hr className="border-slate-100 my-2" /><div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-slate-700 text-sm leading-relaxed whitespace-pre-wrap">{selectedItem.desc || '尚無描述...'}</div><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedItem.location + ' Australia')}`} target="_blank" rel="noreferrer" className="mt-4 w-full flex items-center justify-center gap-2 bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition"><Navigation className="w-4 h-4" /> 在 Google Maps 開啟</a></>)}</div></div></div>
+                        )}
+                        {activeTab === 'expenses' && (<div className="animate-fade-in space-y-4"><div className="bg-slate-800 text-white p-6 rounded-xl shadow-lg mb-6"><h3 className="font-bold text-amber-300 mb-2">分帳小幫手</h3><div className="p-3 bg-slate-700 rounded-lg text-center cursor-pointer hover:bg-slate-600" onClick={() => setShowAddExpense(true)}><Plus className="w-5 h-5 mx-auto mb-1" /> 新增一筆支出</div></div>{showAddExpense && (<div className="bg-white p-4 rounded-xl shadow-lg border border-slate-200"><div className="space-y-3"><input type="text" placeholder="項目" className="w-full p-2 border rounded" value={newExpense.title} onChange={e => setNewExpense({...newExpense, title: e.target.value})} /><input type="number" placeholder="金額 (AUD)" className="w-full p-2 border rounded" value={newExpense.amount} onChange={e => setNewExpense({...newExpense, amount: e.target.value})} /><div className="flex gap-2"><select className="w-full p-2 border rounded bg-white" value={newExpense.payer} onChange={e => setNewExpense({...newExpense, payer: e.target.value})}>{participants.map(p => <option key={p} value={p}>{p}</option>)}</select><button onClick={handleAddExpense} className="bg-amber-400 px-4 rounded font-bold">OK</button></div></div></div>)}{expenses.slice().reverse().map(ex => (<div key={ex.id} className="bg-white p-3 rounded-lg shadow-sm flex justify-between items-center border border-slate-100 group"><div><div className="font-bold">{ex.title}</div><div className="text-xs text-slate-500">{ex.payer} • {ex.date}</div></div><div className="flex items-center gap-3"><div className="font-mono font-bold text-slate-800">${ex.amount}</div><button onClick={() => handleDeleteExpense(ex.id)} className="p-1.5 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"><Trash2 className="w-4 h-4" /></button></div></div>))}</div>)}
+                        {activeTab === 'currency' && (<div className="animate-fade-in max-w-xs mx-auto mt-10"><div className="bg-white p-6 rounded-2xl shadow-xl text-center"><DollarSign className="w-10 h-10 mx-auto text-green-500 mb-4" /><h3 className="font-bold text-xl mb-4">即時匯率換算</h3><div className="space-y-4"><div className="relative"><span className="absolute left-3 top-3 text-slate-400 font-bold">$</span><input type="number" placeholder="AUD" value={amountAUD} onChange={e => {setAmountAUD(e.target.value); setAmountTWD((e.target.value * realtimeRate).toFixed(0))}} className="w-full p-3 pl-8 bg-slate-50 rounded-xl text-xl font-bold" /></div><div className="relative"><span className="absolute left-3 top-3 text-slate-400 font-bold">NT</span><input type="number" placeholder="TWD" value={amountTWD} onChange={e => {setAmountTWD(e.target.value); setAmountAUD((e.target.value / realtimeRate).toFixed(2))}} className="w-full p-3 pl-10 bg-slate-50 rounded-xl text-xl font-bold" /></div><div className="text-xs text-slate-400 pt-4 flex justify-center items-center gap-2"><span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>API 即時匯率: 1 : {realtimeRate}</div></div></div></div>)}
+                        {activeTab === 'driving' && (<div className="animate-fade-in space-y-6"><div className="bg-blue-600 text-white p-6 rounded-xl shadow-lg relative overflow-hidden"><Car className="absolute -right-4 -bottom-4 w-32 h-32 opacity-20" /><h2 className="text-2xl font-bold mb-2">🚗 駕駛小叮嚀</h2><p className="text-blue-100 text-sm">澳洲右駕左行，請務必保持清醒。</p></div><div className="bg-white p-5 rounded-xl shadow-sm border-l-4 border-amber-400"><h3 className="font-bold text-lg text-slate-800 mb-2 flex items-center gap-2"><Navigation className="w-5 h-5 text-amber-500" /> 1. 靠左行駛 (Keep Left)</h3><p className="text-slate-600 text-sm mb-3">轉彎默念：「左轉轉小彎、右轉轉大彎」。</p></div><div className="bg-white p-5 rounded-xl shadow-sm border-l-4 border-red-500"><h3 className="font-bold text-lg text-slate-800 mb-2 flex items-center gap-2"><AlertCircle className="w-5 h-5 text-red-500" /> 2. 勾形轉彎 (Hook Turn)</h3><p className="text-slate-600 text-sm mb-2">看到 "Right Turn from Left Only"：</p><ul className="list-disc list-inside text-sm text-slate-600 ml-2"><li>靠<span className="font-bold text-red-500">最左邊</span>車道。</li><li>停在路口中央待轉區。</li><li>橫向燈號變綠燈時才轉彎。</li></ul></div></div>)}
+                        {activeTab === 'emergency' && (<div className="animate-fade-in space-y-4"><div className="bg-red-700 text-white p-6 rounded-xl shadow-lg"><h2 className="text-2xl font-bold mb-2">🆘 緊急聯繫</h2></div><div className="grid grid-cols-2 gap-4"><div className="bg-white p-4 rounded-xl shadow-sm text-center border border-slate-200"><div className="text-4xl font-bold text-red-600">000</div><div className="text-xs text-slate-500 mt-1">警察、救護車</div></div><div className="bg-white p-4 rounded-xl shadow-sm text-center border border-slate-200"><div className="text-xl font-bold text-blue-600 mt-2">131 450</div><div className="text-xs text-slate-500 mt-1">TIS 中文翻譯</div></div></div><div className="bg-white p-4 rounded-xl border border-slate-200"><h3 className="font-bold mb-2">駐雪梨辦事處 (急難)</h3><div className="text-lg font-bold text-red-700">0477-586-999</div></div><div className="bg-white p-4 rounded-xl border border-slate-200"><h3 className="font-bold mb-2">駐墨爾本辦事處 (急難)</h3><div className="text-lg font-bold text-red-700">0413-880-934</div></div></div>)}
+                        {activeTab === 'todos' && (<div className="animate-fade-in space-y-4"><div className="flex items-center gap-2 mb-2"><AlertTriangle className="w-5 h-5 text-red-600" /><h2 className="font-bold text-lg text-slate-800">緊急待辦清單</h2><span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-bold ml-auto">{todos.filter(t => t.completed).length}/{todos.length} 完成</span></div><div className="h-1.5 w-full bg-slate-200 rounded-full mb-6 overflow-hidden"><div className="h-full bg-green-500 transition-all duration-500 ease-out" style={{ width: `${(todos.filter(t => t.completed).length / todos.length) * 100}%` }}></div></div>{todos.sort((a,b) => b.urgency - a.urgency).map(todo => (<div key={todo.id} onClick={() => handleToggleTodo(todo.id)} className={`relative bg-white p-4 rounded-xl shadow-sm border-l-4 transition-all cursor-pointer group ${todo.urgency === 5 ? 'border-red-500 ring-1 ring-red-100' : 'border-amber-400'} ${todo.completed ? 'opacity-60 bg-slate-50' : 'hover:shadow-md'}`}><div className="flex items-start gap-3"><div className={`mt-1 w-6 h-6 rounded-md border-2 flex items-center justify-center transition-colors ${todo.completed ? 'bg-green-500 border-green-500' : 'border-slate-300 bg-white'}`}>{todo.completed && <Check className="w-4 h-4 text-white" />}</div><div className="flex-1"><div className="flex justify-between items-start"><h3 className={`font-bold text-lg mb-1 ${todo.completed ? 'line-through text-slate-400' : 'text-slate-800'}`}>{todo.title}</h3>{todo.urgency === 5 && !todo.completed && <span className="animate-pulse bg-red-100 text-red-600 text-[10px] font-bold px-2 py-1 rounded-full uppercase tracking-wider">Urgent</span>}</div><div className="flex gap-1 mb-2">{[...Array(todo.urgency)].map((_,i) => (<Star key={i} className="w-3 h-3 text-amber-400 fill-amber-400" />))}</div><p className={`text-sm ${todo.completed ? 'text-slate-400' : 'text-slate-600'}`}>{todo.desc}</p>{todo.link && <a href={todo.link} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1 mt-3 text-xs font-bold text-blue-600 hover:underline">前往官網預訂 <ExternalLink className="w-3 h-3" /></a>}</div></div></div>))}</div>)}
+                    </main>
+                </div>
+            );
+        };
+
+        const root = createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
+
+
